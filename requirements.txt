@@ -1,0 +1,5 @@
+datasets
+numpy
+pytest
+scikit-learn
+sentence-transformers
