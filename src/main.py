@@ -308,7 +308,7 @@ def _load_ready_index(paths: ArtifactPaths):
     if missing:
         missing_text = ", ".join(missing)
         raise FileNotFoundError(
-            f"Index artifacts are missing ({missing_text}). Run `python -m src.main --build-index` first."
+            f"Index artifacts are missing ({missing_text}). Run `python run.py --build-index` first."
         )
     return retrieve.load_index(
         chunks_path=paths.chunks_path,

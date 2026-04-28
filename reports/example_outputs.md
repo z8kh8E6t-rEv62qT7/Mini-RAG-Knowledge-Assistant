@@ -7,7 +7,7 @@ The snippets below were captured from the implemented CLI on the default configu
 Command:
 
 ```bash
-.venv/bin/python -m src.main --question "Which NFL team won Super Bowl 50?"
+.venv/bin/python run.py --question "Which NFL team won Super Bowl 50?"
 ```
 
 Output excerpt:
@@ -30,7 +30,7 @@ Citations: Super_Bowl_50 | chunk 0
 Command:
 
 ```bash
-.venv/bin/python -m src.main --question "What is the capital of France?"
+.venv/bin/python run.py --question "What is the capital of France?"
 ```
 
 Output excerpt:
@@ -53,16 +53,16 @@ Citations: Warsaw | chunk 12, Warsaw | chunk 16, Warsaw | chunk 11
 Command:
 
 ```bash
-.venv/bin/python -m src.main --evaluate
+.venv/bin/python run.py --evaluate
 ```
 
 Output excerpt:
 
 ```text
 Evaluation Summary:
-Total questions: 1000
-Hits@3: 816
-Recall@3: 0.8160
+Total questions: 10000
+Hits@3: 7702
+Recall@3: 0.7702
 
 Representative Hits:
 - Which NFL team represented the AFC at Super Bowl 50?
@@ -74,7 +74,7 @@ Representative Hits:
 
 Representative Misses:
 - What day was the game played on?
-  Retrieved: Super_Bowl_50 | chunk 22, Super_Bowl_50 | chunk 24, Super_Bowl_50 | chunk 19
+  Retrieved: American_Broadcasting_Company | chunk 33, American_Broadcasting_Company | chunk 53, American_Broadcasting_Company | chunk 11
 - Which Carolina Panthers player was named Most Valuable Player?
   Retrieved: Super_Bowl_50 | chunk 5, Super_Bowl_50 | chunk 4, Super_Bowl_50 | chunk 26
 - What year was the Carolina Panthers franchise founded?

@@ -9,7 +9,7 @@ from typing import Any, Iterable
 
 DEFAULT_DATASET_NAME = "rajpurkar/squad"
 DEFAULT_SPLIT = "validation"
-DEFAULT_ROW_LIMIT = 1000
+DEFAULT_ROW_LIMIT = 10000
 
 
 @dataclass(frozen=True)

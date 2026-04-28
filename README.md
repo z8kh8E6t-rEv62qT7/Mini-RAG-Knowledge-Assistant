@@ -2,7 +2,7 @@
 
 This project implements a small retrieval-augmented generation (RAG) prototype for local question answering over a deterministic subset of Hugging Face `rajpurkar/squad`. The system ingests source rows, groups them into document-level sources by title, chunks the aggregated text, computes embeddings, retrieves the most relevant evidence for a user query, and produces a citation-grounded extractive answer or an explicit evidence-insufficient response.
 
-The goal is to keep the project small enough to finish in a day while still covering the core RAG workflow end to end:
+The goal is to keep the project small still covering the core RAG workflow end to end:
 
 - dataset ingestion
 - chunking with provenance
@@ -43,7 +43,7 @@ Runtime artifacts are written to `artifacts/` and ignored by git.
 
 - Dataset: `rajpurkar/squad`
 - Split: `validation`
-- Row limit: first `1000` rows
+- Row limit: first `10000` rows
 - Chunk size: `220` words
 - Chunk overlap: `40` words
 - Embedding model: `all-MiniLM-L6-v2`
@@ -65,25 +65,25 @@ python3.11 -m venv .venv
 Build the local dataset snapshot, chunk metadata, and cached embeddings:
 
 ```bash
-.venv/bin/python -m src.main --build-index
+.venv/bin/python run.py --build-index
 ```
 
 Ask a one-shot question:
 
 ```bash
-.venv/bin/python -m src.main --question "Which NFL team won Super Bowl 50?"
+.venv/bin/python run.py --question "Which NFL team won Super Bowl 50?"
 ```
 
 Start the interactive loop:
 
 ```bash
-.venv/bin/python -m src.main --interactive
+.venv/bin/python run.py --interactive
 ```
 
 Run Recall@3 evaluation over the ingested subset:
 
 ```bash
-.venv/bin/python -m src.main --evaluate
+.venv/bin/python run.py --evaluate
 ```
 
 ## What Gets Cached
@@ -105,9 +105,9 @@ After the index is built, retrieval and evaluation run against these local artif
 On the current default configuration, the built-in evaluation reports:
 
 ```text
-Total questions: 1000
-Hits@3: 816
-Recall@3: 0.8160
+Total questions: 10000
+Hits@3: 7702
+Recall@3: 0.7702
 ```
 
 The evaluation checks whether at least one of the retrieved top-3 chunks overlaps the original supporting SQuAD context for a question.
@@ -131,10 +131,9 @@ The tests cover:
 
 ## Known Limitations
 
-- The default subset is intentionally deterministic, but because SQuAD validation rows are ordered by title, the first 1000 rows produce a narrow corpus.
+- The default subset is intentionally deterministic, but because SQuAD validation rows are ordered by title, the first 10000 rows still reflect dataset ordering rather than a balanced sample.
 - The answer generator is extractive and heuristic. It is grounded, but it is not as fluent or precise as an LLM-backed answer stage.
 - Retrieval uses cosine similarity over dense embeddings only. There is no reranker in v1.
-- The system is CLI-only in this prototype.
 
 ## Good Next Steps
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 import re
 
 import numpy as np
@@ -17,6 +18,154 @@ class GroundedAnswer:
     abstained: bool
 
 
+class QuestionType(str, Enum):
+    LOCATION = "location"
+    TIME = "time"
+    COUNT = "count"
+    OUTCOME = "outcome"
+    GENERIC = "generic"
+
+
+@dataclass(frozen=True)
+class QuestionProfile:
+    question: str
+    question_lower: str
+    question_type: QuestionType
+    prefers_named_entities: bool
+
+
+@dataclass(frozen=True)
+class RegexFeature:
+    name: str
+    pattern: re.Pattern[str]
+    weight: float
+    use_original_text: bool = False
+
+
+@dataclass(frozen=True)
+class QuestionFeatureMatcher:
+    positive_features: tuple[RegexFeature, ...] = ()
+    negative_features: tuple[RegexFeature, ...] = ()
+
+    def score(self, sentence: str, sentence_lower: str) -> float:
+        bonus = 0.0
+        for feature in self.positive_features:
+            target = sentence if feature.use_original_text else sentence_lower
+            if feature.pattern.search(target):
+                bonus += feature.weight
+        for feature in self.negative_features:
+            target = sentence if feature.use_original_text else sentence_lower
+            if feature.pattern.search(target):
+                bonus -= feature.weight
+        return bonus
+
+
+PROPER_NOUN_PATTERN = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b")
+DEFINITION_LEAD_PATTERN = re.compile(r"\b(is|was)\s+(an?|the)\b")
+
+QUESTION_TYPE_TRIGGERS: tuple[tuple[QuestionType, tuple[re.Pattern[str], ...]], ...] = (
+    (QuestionType.LOCATION, (re.compile(r"\bwhere\b"),)),
+    (
+        QuestionType.TIME,
+        (
+            re.compile(r"\bwhen\b"),
+            re.compile(r"\bwhat day\b"),
+            re.compile(r"\bwhat year\b"),
+        ),
+    ),
+    (
+        QuestionType.COUNT,
+        (
+            re.compile(r"\bhow many\b"),
+            re.compile(r"\bhow much\b"),
+        ),
+    ),
+    (
+        QuestionType.OUTCOME,
+        (
+            re.compile(r"\bwon\b"),
+            re.compile(r"\bwinner\b"),
+        ),
+    ),
+)
+
+QUESTION_TYPE_MATCHERS: dict[QuestionType, QuestionFeatureMatcher] = {
+    QuestionType.LOCATION: QuestionFeatureMatcher(
+        positive_features=(
+            RegexFeature(
+                name="location_preposition",
+                pattern=re.compile(r"\b(at|in|near|inside)\b"),
+                weight=2.5,
+            ),
+            RegexFeature(
+                name="location_noun",
+                pattern=re.compile(r"\b(stadium|city|california|area|bay)\b"),
+                weight=1.5,
+            ),
+            RegexFeature(
+                name="location_event_phrase",
+                pattern=re.compile(r"\b(played|take place|took place|held at|hosted at)\b"),
+                weight=4.0,
+            ),
+        ),
+        negative_features=(
+            RegexFeature(
+                name="historical_host_reference",
+                pattern=re.compile(r"\blast hosted\b"),
+                weight=2.0,
+            ),
+        ),
+    ),
+    QuestionType.TIME: QuestionFeatureMatcher(
+        positive_features=(
+            RegexFeature(
+                name="month_reference",
+                pattern=re.compile(
+                    r"\b(january|february|march|april|may|june|july|august|september|october|november|december)\b"
+                ),
+                weight=2.5,
+            ),
+            RegexFeature(
+                name="year_reference",
+                pattern=re.compile(r"\b\d{4}\b"),
+                weight=1.5,
+            ),
+            RegexFeature(
+                name="explicit_date_phrase",
+                pattern=re.compile(r"\b(played on|held on|on [a-z]+ \d{1,2}, \d{4})\b"),
+                weight=3.0,
+            ),
+        ),
+    ),
+    QuestionType.COUNT: QuestionFeatureMatcher(
+        positive_features=(
+            RegexFeature(
+                name="count_token",
+                pattern=re.compile(
+                    r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+                ),
+                weight=2.5,
+            ),
+        ),
+    ),
+    QuestionType.OUTCOME: QuestionFeatureMatcher(
+        positive_features=(
+            RegexFeature(
+                name="outcome_terms",
+                pattern=re.compile(r"\b(won|defeated|champion|title)\b"),
+                weight=3.0,
+            ),
+            RegexFeature(
+                name="strong_outcome_phrase",
+                pattern=re.compile(r"\bdefeated\b.*\btitle\b|\btitle\b.*\bdefeated\b"),
+                weight=2.0,
+            ),
+        ),
+    ),
+    QuestionType.GENERIC: QuestionFeatureMatcher(),
+}
+
+
 def _sentence_split(text: str) -> list[str]:
     text = re.sub(r"\s+", " ", text).strip()
     if not text:
@@ -29,50 +178,34 @@ def _token_set(text: str) -> set[str]:
     return set(re.findall(r"[A-Za-z0-9']+", text.lower()))
 
 
-def _question_intent_bonus(question: str, sentence: str) -> float:
+def detect_question_profile(question: str) -> QuestionProfile:
     question_lower = question.lower()
+    question_type = QuestionType.GENERIC
+    for candidate_type, trigger_patterns in QUESTION_TYPE_TRIGGERS:
+        if any(pattern.search(question_lower) for pattern in trigger_patterns):
+            question_type = candidate_type
+            break
+
+    prefers_named_entities = (
+        question_type in {QuestionType.OUTCOME, QuestionType.GENERIC}
+        and question_lower.startswith(("who", "which", "what"))
+    )
+    return QuestionProfile(
+        question=question,
+        question_lower=question_lower,
+        question_type=question_type,
+        prefers_named_entities=prefers_named_entities,
+    )
+
+
+def score_question_features(profile: QuestionProfile, sentence: str) -> float:
     sentence_lower = sentence.lower()
-    bonus = 0.0
+    matcher = QUESTION_TYPE_MATCHERS[profile.question_type]
+    bonus = matcher.score(sentence, sentence_lower)
 
-    if "where" in question_lower:
-        if re.search(r"\b(at|in|near|inside)\b", sentence_lower):
-            bonus += 2.5
-        if re.search(r"\b(stadium|city|california|area|bay)\b", sentence_lower):
-            bonus += 1.5
-        if re.search(r"\b(played|take place|took place|held at|hosted at)\b", sentence_lower):
-            bonus += 4.0
-        if "last hosted" in sentence_lower:
-            bonus -= 2.0
-
-    if "when" in question_lower or "what day" in question_lower or "what year" in question_lower:
-        if re.search(
-            r"\b(january|february|march|april|may|june|july|august|september|october|november|december)\b",
-            sentence_lower,
-        ):
-            bonus += 2.5
-        if re.search(r"\b\d{4}\b", sentence_lower):
-            bonus += 1.5
-        if re.search(r"\b(played on|held on|on [a-z]+ \d{1,2}, \d{4})\b", sentence_lower):
-            bonus += 3.0
-
-    if "how many" in question_lower or "how much" in question_lower:
-        if re.search(
-            r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b",
-            sentence_lower,
-        ):
-            bonus += 2.5
-
-    if "won" in question_lower or "winner" in question_lower:
-        if re.search(r"\b(won|defeated|champion|title)\b", sentence_lower):
-            bonus += 3.0
-        if "defeated" in sentence_lower and "title" in sentence_lower:
-            bonus += 2.0
-
-    if question_lower.startswith(("who", "which", "what")):
-        if re.search(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b", sentence):
-            bonus += 1.0
-
-    if re.search(r"\b(is|was)\s+(an?|the)\b", sentence_lower):
+    if profile.prefers_named_entities and PROPER_NOUN_PATTERN.search(sentence):
+        bonus += 1.0
+    if DEFINITION_LEAD_PATTERN.search(sentence_lower):
         bonus -= 0.75
 
     return bonus
@@ -95,6 +228,7 @@ def build_grounded_answer(
             abstained=True,
         )
 
+    profile = detect_question_profile(question)
     query_tokens = _token_set(question)
     query_embedding = None
     candidate_sentences: list[tuple[float, str, str]] = []
@@ -136,7 +270,7 @@ def build_grounded_answer(
             float(semantic_scores[index]) * 6
             + lexical_overlap * 1.5
             + retrieval_score * 3
-            + _question_intent_bonus(question, sentence)
+            + score_question_features(profile, sentence)
             - length_penalty
         )
         candidate_sentences.append((score, sentence, citation))

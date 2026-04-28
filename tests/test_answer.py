@@ -3,6 +3,28 @@ from src.chunk import Chunk
 from src.retrieve import RetrievedChunk
 
 
+def test_detect_question_profile_classifies_location_questions():
+    profile = answer.detect_question_profile("Where did Super Bowl 50 take place?")
+
+    assert profile.question_type is answer.QuestionType.LOCATION
+    assert profile.prefers_named_entities is False
+
+
+def test_score_question_features_prefers_location_style_sentences():
+    profile = answer.detect_question_profile("Where did Super Bowl 50 take place?")
+
+    direct_answer_score = answer.score_question_features(
+        profile,
+        "The game was played on February 7, 2016, at Levi's Stadium in Santa Clara, California.",
+    )
+    background_score = answer.score_question_features(
+        profile,
+        "Super Bowl 50 was an American football game to determine the NFL champion.",
+    )
+
+    assert direct_answer_score > background_score
+
+
 def test_build_grounded_answer_abstains_when_scores_are_low():
     results = [
         RetrievedChunk(
